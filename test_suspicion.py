@@ -1,4 +1,5 @@
 import unittest
+
 from suspicion import suspect
 
 

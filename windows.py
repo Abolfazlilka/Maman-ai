@@ -1,8 +1,10 @@
 import ctypes as ct
+import os
 from ctypes import wintypes as win
 from pathlib import PureWindowsPath
 
-from suspicion import BROWSERS, suspect
+from coach import Window
+from suspicion import BROWSERS
 
 user = ct.windll.user32
 kernel = ct.windll.kernel32
@@ -12,7 +14,10 @@ user.GetWindowTextW.argtypes = [win.HWND, win.LPWSTR, ct.c_int]
 kernel.OpenProcess.argtypes = [win.DWORD, win.BOOL, win.DWORD]
 kernel.OpenProcess.restype = win.HANDLE
 kernel.QueryFullProcessImageNameW.argtypes = [
-    win.HANDLE, win.DWORD, win.LPWSTR, ct.POINTER(win.DWORD)
+    win.HANDLE,
+    win.DWORD,
+    win.LPWSTR,
+    ct.POINTER(win.DWORD),
 ]
 kernel.CloseHandle.argtypes = [win.HANDLE]
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -34,11 +39,31 @@ def program_name(window):
         kernel.CloseHandle(handle)
 
 
-def foreground():
-    window = user.GetForegroundWindow()
-    program = program_name(window) if window else ""
-    title = ct.create_unicode_buffer(1024)
-    if program.casefold() in BROWSERS:
-        user.GetWindowTextW(window, title, len(title))
+class LastInput(ct.Structure):
+    _fields_ = [("size", win.UINT), ("tick", win.DWORD)]
 
-    return program, suspect(program, title.value)
+
+def foreground():
+    hwnd = user.GetForegroundWindow()
+    pid = win.DWORD()
+    user.GetWindowThreadProcessId(hwnd, ct.byref(pid))
+    if pid.value == os.getpid():
+        return None
+    program = program_name(hwnd) if hwnd else ""
+    title = ct.create_unicode_buffer(512)
+    if program.casefold() in BROWSERS | {
+        "code.exe",
+        "devenv.exe",
+        "acrord32.exe",
+        "sumatrapdf.exe",
+        "winword.exe",
+        "notepad.exe",
+        "obsidian.exe",
+        "pycharm64.exe",
+    }:
+        user.GetWindowTextW(hwnd, title, len(title))
+    info = LastInput(ct.sizeof(LastInput), 0)
+    idle = 0
+    if user.GetLastInputInfo(ct.byref(info)):
+        idle = ((kernel.GetTickCount() - info.tick) & 0xFFFFFFFF) // 1000
+    return Window(program, title.value, idle)

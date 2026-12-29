@@ -16,7 +16,7 @@ if errorlevel 1 (
   if errorlevel 1 goto failed
 )
 ".venv\Scripts\python.exe" -c "import maman, windows" || goto failed
-start "" ".venv\Scripts\pythonw.exe" maman.py
+start "" ".venv\Scripts\pythonw.exe" run.py
 exit /b
 :failed
 echo Check your Python installation and connection.

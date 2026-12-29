@@ -12,5 +12,7 @@ SITES = ("YouTube", "Instagram", "Telegram", "Discord", "TikTok")
 def suspect(program, title):
     name = program.casefold()
     if name in BROWSERS:
-        return next((site for site in SITES if site.casefold() in title.casefold()), None)
+        return next(
+            (site for site in SITES if site.casefold() in title.casefold()), None
+        )
     return APPS.get(name)

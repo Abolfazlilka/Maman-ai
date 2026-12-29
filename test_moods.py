@@ -1,4 +1,5 @@
 import unittest
+
 from moods import Mood, Reactions
 
 
@@ -13,7 +14,13 @@ class MoodTests(unittest.TestCase):
 
     def test_suspicion_builds_and_clears(self):
         for second in range(91):
-            expected = Mood.LOOK if second < 30 else Mood.STERN if second < 90 else Mood.SLIPPER
+            expected = (
+                Mood.LOOK
+                if second < 30
+                else Mood.STERN
+                if second < 90
+                else Mood.SLIPPER
+            )
             self.assertEqual(self.mom.observe("Telegram", second, 13), expected)
         self.assertEqual(self.mom.observe(None, 91, 13), Mood.PROUD)
         self.assertEqual(self.mom.observe(None, 98, 13), Mood.KNIT)
