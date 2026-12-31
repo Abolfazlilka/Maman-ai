@@ -20,11 +20,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from coach import Sprint, Window, ask_local
-from dashboard import STYLE, Dashboard
-from moods import Mood, Reactions
-from suspicion import BROWSERS
-from typography import installed, preferred
+from maman.core.coach import Sprint, Window, ask_local
+from maman.core.history import load_records
+from maman.ui.dashboard import STYLE, Dashboard
+from maman.core.moods import Mood, Reactions
+from maman.core.suspicion import BROWSERS
+from maman.ui.typography import installed, preferred
 
 NAMES = ["چای", "بافتنی", "مشکوک", "دست‌به‌کمر", "دمپایی", "استراحت", "آفرین", "خواب‌آلود"]
 LINES = [
@@ -37,7 +38,7 @@ LINES = [
     "آفرین، برگشتی!",
     "دیر وقته عزیزم، نمی‌خوابی؟",
 ]
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 CENTER = Qt.AlignCenter
 
 
@@ -301,12 +302,7 @@ class Companion(Maman):
         self.folder = folder
         folder.mkdir(parents=True, exist_ok=True)
         self.file = folder / "sessions.json"
-        try:
-            self.records = json.loads(self.file.read_text("utf8"))
-            if not isinstance(self.records, list):
-                self.records = []
-        except (OSError, ValueError):
-            self.records = []
+        self.records = load_records(self.file)
         self.session = None
         self.window = Window()
         self.results = SimpleQueue()
@@ -387,10 +383,15 @@ class Companion(Maman):
             QMessageBox.question(self.panel, "مامان", "همهٔ گزارش‌های ذخیره‌شده پاک بشن؟")
             == QMessageBox.Yes
         ):
+            try:
+                self.file.unlink(missing_ok=True)
+            except OSError:
+                self.say("حذف گزارش‌ها ممکن نشد.")
+                return
             self.records.clear()
-            self.save()
-            self.panel.report()
             self.tip = self.recommend()
+            self.panel.report()
+            self.panel.refresh()
 
     def shutdown(self):
         if self.session:
@@ -414,6 +415,8 @@ class Companion(Maman):
         else:
             self.paused = not self.paused
             self.session.last = None
+            self.session.last_key = None
+            self.session.pending = self.session.unsure = 0
             self.session.alert_time = 0
         self.reactions = Reactions()
         self.preview_until = 0
@@ -447,6 +450,7 @@ class Companion(Maman):
         self.started = time.monotonic()
         if sum(record[k] for k in ("focus", "away", "unknown")):
             self.records.append(record)
+            del self.records[:-500]
             self.save()
         self.tip = self.recommend()
         self.panel.refresh()
@@ -577,7 +581,7 @@ class Companion(Maman):
 
 
 def launch():
-    from windows import foreground
+    from maman.platform.windows import foreground
 
     app = QApplication(sys.argv)
     app.setApplicationName("MamanAI")

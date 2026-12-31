@@ -1,6 +1,8 @@
 from datetime import date, timedelta
 from math import ceil
 
+from maman.core.history import focus_summary
+
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -287,6 +289,9 @@ class Dashboard(QWidget):
         col.addWidget(label("هفت روز گذشته  ·  دقیقه‌های مرتبط", 18, INK, True))
         self.chart = Week()
         col.addWidget(self.chart)
+        self.summary = label()
+        self.summary.setWordWrap(True)
+        col.addWidget(self.summary)
         layout.addWidget(card)
         card, col = block()
         col.addWidget(label("آخرین جلسه‌ها", 18, INK, True))
@@ -363,14 +368,12 @@ class Dashboard(QWidget):
 
     def report(self):
         records = self.pet.records
-        self.chart.data = [
-            sum(
-                r["focus"]
-                for r in records
-                if r["day"] == (date.today() - timedelta(days=i)).isoformat()
-            )
-            for i in range(7)
-        ]
+        week, streak = focus_summary(records, date.today())
+        self.chart.data = week
+        self.summary.setText(fa(
+            f"تمرکز هفت روز: {clock(sum(week))}   •   "
+            f"روزهای متوالی تا امروز: {streak}   •   بهترین روز: {clock(max(week))}"
+        ))
         self.chart.update()
         for i, row in enumerate(self.rows):
             if i >= len(records):

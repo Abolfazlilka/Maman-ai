@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from suspicion import BROWSERS, suspect
+from .suspicion import BROWSERS, suspect
 
 
 def clean(text):
