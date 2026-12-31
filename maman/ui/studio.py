@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QCalendar, QDate, Qt
 from PySide6.QtGui import QPdfWriter, QTextDocument
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -21,8 +22,9 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
-    QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -52,7 +54,17 @@ class Studio(QDialog):
         self.setWindowTitle("Maman AI • " + VERSION)
         self.resize(720, 590)
         root = QVBoxLayout(self)
-        self.tabs = QTabWidget()
+        root.setContentsMargins(16, 16, 16, 16)
+        root.setSpacing(14)
+        self.nav = QHBoxLayout()
+        self.nav.setSpacing(8)
+        root.addLayout(self.nav)
+        self.buttons = QButtonGroup(self)
+        self.tabs = QStackedWidget()
+        self.buttons.idClicked.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(
+            lambda i: self.buttons.button(i).setChecked(True)
+        )
         root.addWidget(self.tabs)
         self.today = date.today()
         self.s = stats(pet.records, self.today, self.p["daily"])
@@ -166,7 +178,18 @@ class Studio(QDialog):
                 )
             )
             self.form.addRow(startup)
-        done = QPushButton(t("ذخیره و بستن", "Save and close"))
+        done = QPushButton(t("ذخیره و بستن", "Save and close"), objectName="primary")
+        done.setAutoDefault(False)
+        self.ensurePolished()
+        width = (
+            max(
+                b.fontMetrics().horizontalAdvance(b.text())
+                for b in self.buttons.buttons()
+            )
+            + 20
+        )
+        for button in self.buttons.buttons():
+            button.setMinimumWidth(max(74, width))
         done.clicked.connect(self.accept)
         root.addWidget(done)
 
@@ -175,8 +198,16 @@ class Studio(QDialog):
         scroll.setWidgetResizable(True)
         canvas = QWidget(objectName="card")
         scroll.setWidget(canvas)
-        self.tabs.addTab(scroll, name)
+        button = QPushButton(name, objectName="section")
+        button.setCheckable(True)
+        button.setAutoDefault(False)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+        self.nav.addWidget(button, 1)
+        self.buttons.addButton(button, self.tabs.count())
+        self.tabs.addWidget(scroll)
         self.form = QFormLayout(canvas)
+        self.form.setContentsMargins(20, 18, 20, 18)
         self.form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.form.setVerticalSpacing(12)
 

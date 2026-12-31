@@ -84,11 +84,19 @@ def localize(widget, en):
 def theme(css, prefs, dark):
     accent = {"mint": "#175646", "blue": "#205885", "plum": "#733b65"}[prefs["accent"]]
     css = css.replace("#175646", accent).replace("#153f37", accent)
-    css += (
-        "QListWidget,QTabBar::tab,QSpinBox {background:#e9ede4;padding:6px;} QTabBar::tab:selected {background:"
-        + accent
-        + "; color:white;} QProgressBar {background:#d4e4dc; color:#0c3026; border:0; border-radius:6px; min-height:26px;} QProgressBar::chunk {background:#77cea6;border-radius:6px;} QTabWidget::pane {border:0;} QTabBar::tab {padding:9px 14px;}"
-    )
+    css += """
+        QListWidget,QSpinBox {background:#e9ede4;padding:6px;border-radius:8px;}
+        QPushButton#section {padding:7px 4px; min-height:28px; border:2px solid transparent;}
+        QPushButton#section:hover {background:#c9e6d3;}
+        QPushButton#section:checked {background:ACCENT; color:white; border-color:#63bd9b;}
+        QPushButton#section:focus {border-color:#60aeec;}
+        QProgressBar {background:#d4e4dc; color:#0c3026; border:0; border-radius:6px; min-height:26px;}
+        QProgressBar::chunk {background:#77cea6;border-radius:6px;}
+        QScrollBar:vertical {background:transparent; width:10px;}
+        QScrollBar::handle:vertical {background:#83a499; min-height:30px; border-radius:5px;}
+        QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical {height:0;}
+        QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
+    """.replace("ACCENT", accent)
     if dark:
         for old, new in {
             "#153e37": "#edf7f3",

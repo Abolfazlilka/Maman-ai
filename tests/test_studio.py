@@ -33,6 +33,25 @@ class StudioTests(unittest.TestCase):
     def test_calendar(self):
         self.assertEqual(calendar_day(date(2025, 3, 21), True), "1404/01/01")
 
+    def test_navigation(self):
+        for language in ("fa", "en"):
+            self.pet.prefs["language"] = language
+            dialog = Studio(self.pet)
+            dialog.show()
+            self.app.processEvents()
+            controls = dialog.buttons.buttons()
+            self.assertEqual(len(controls), 6)
+            self.assertEqual(controls[0].x() > controls[-1].x(), language == "fa")
+            for i, button in enumerate(controls):
+                button.click()
+                self.assertEqual(dialog.tabs.currentIndex(), i)
+                self.assertEqual(dialog.buttons.checkedId(), i)
+                self.assertGreater(
+                    button.width(),
+                    button.fontMetrics().horizontalAdvance(button.text()),
+                )
+            dialog.close()
+
     def test_planner_and_exports(self):
         pet = self.pet
         pet.prefs.update(language="en", theme="dark")
