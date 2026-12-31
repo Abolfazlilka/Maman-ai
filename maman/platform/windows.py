@@ -62,8 +62,13 @@ def foreground():
         "pycharm64.exe",
     }:
         user.GetWindowTextW(hwnd, title, len(title))
+    return Window(program, title.value, idle_seconds())
+
+
+def idle_seconds():
+    """Query idle duration without reading a foreground window or title."""
     info = LastInput(ct.sizeof(LastInput), 0)
     idle = 0
     if user.GetLastInputInfo(ct.byref(info)):
         idle = ((kernel.GetTickCount() - info.tick) & 0xFFFFFFFF) // 1000
-    return Window(program, title.value, idle)
+    return idle

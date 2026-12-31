@@ -4,7 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from maman.core.coach import Sprint, Window
-from maman.core.progress import settings, restore, write_json, stats
+from maman.core.progress import restore, settings, stats, write_json
 
 
 class Progress(unittest.TestCase):
@@ -27,8 +27,17 @@ class Progress(unittest.TestCase):
         self.assertEqual(s.report()["apps"], {})
 
     def test_progress(self):
-        rows = [dict(start=f"2026-01-{i:02}T11:00:00", day=f"2026-01-{i:02}",
-                     focus=300, unknown=0, away=0, target=300) for i in range(1, 9)]
+        rows = [
+            dict(
+                start=f"2026-01-{i:02}T11:00:00",
+                day=f"2026-01-{i:02}",
+                focus=300,
+                unknown=0,
+                away=0,
+                target=300,
+            )
+            for i in range(1, 9)
+        ]
         s = stats(rows, date(2026, 1, 8), 5)
         self.assertEqual(s["badges"], [True, True, False, False, True])
         self.assertEqual((s["week"], s["previous"], s["level"]), (2100, 300, 2))

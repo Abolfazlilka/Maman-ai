@@ -7,8 +7,13 @@ def valid_record(row):
     if not isinstance(row, dict):
         return False
     try:
-        date.fromisoformat(row["day"])
-        datetime.fromisoformat(row["start"])
+        if date.fromisoformat(row["day"]).isoformat() != row["day"]:
+            return False
+        if (
+            datetime.fromisoformat(row["start"]).isoformat(timespec="seconds")
+            != row["start"]
+        ):
+            return False
     except (KeyError, TypeError, ValueError):
         return False
     apps = row.get("apps", {})

@@ -1,8 +1,6 @@
 from datetime import date, timedelta
 from math import ceil
 
-from maman.core.history import focus_summary
-
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -18,6 +16,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from maman.core.history import focus_summary
+
+from .language import EN
+from .studio import calendar_day
 
 INK = "#133e36"
 MINT = "#9ce5bd"
@@ -108,7 +111,14 @@ class Dial(QWidget):
         font.setPixelSize(13)
         p.setFont(font)
         p.setPen(QColor(MINT))
-        p.drawText(0, 93, 162, 26, Qt.AlignCenter, "باقی‌مانده")
+        p.drawText(
+            0,
+            93,
+            162,
+            26,
+            Qt.AlignCenter,
+            "remaining" if getattr(self, "english", False) else "باقی‌مانده",
+        )
         p.end()
 
 
@@ -133,7 +143,7 @@ class Week(QWidget):
                 min(h / 2, 8),
                 min(h / 2, 8),
             )
-            p.setPen(QColor(INK))
+            p.setPen(QColor("#edf7f3" if getattr(self, "dark", False) else INK))
             p.drawText(
                 x - 30, self.height() - 60 - h, 60, 24, Qt.AlignCenter, fa(value // 60)
             )
@@ -143,9 +153,15 @@ class Week(QWidget):
                 72,
                 25,
                 Qt.AlignCenter,
-                "امروز"
-                if not i
-                else ["دو", "سه", "چهار", "پنج", "جمعه", "شنبه", "یک"][day.weekday()],
+                (
+                    ("Today" if not i else day.strftime("%a"))
+                    if getattr(self, "english", False)
+                    else "امروز"
+                    if not i
+                    else ["دو", "سه", "چهار", "پنج", "جمعه", "شنبه", "یک"][
+                        day.weekday()
+                    ]
+                ),
             )
         p.end()
 
@@ -184,6 +200,7 @@ class Dashboard(QWidget):
             top.addWidget(tab)
             self.tabs.append(tab)
         top.addStretch()
+        top.addWidget(btn("برنامه‌ریز", pet.studio, "primary"))
         top.addWidget(btn("فقط شخصیت", self.hide))
         layout.addLayout(top)
         layout.addWidget(self.pages)
@@ -279,6 +296,17 @@ class Dashboard(QWidget):
         layout.addStretch()
 
     def quickstart(self, goal, minutes):
+        self.pet.break_until = 0
+        if self.pet.en:
+            goal = {
+                "C++ برنامه نویسی": "C++ programming",
+                "مرور مدار منطقی": "Logic circuits",
+                "مطالعه آزاد": "Reading",
+            }.get(goal, goal)
+        if self.duration.findData(minutes) < 0:
+            self.duration.addItem(
+                f"{minutes} min" if self.pet.en else fa(minutes) + " دقیقه", minutes
+            )
         self.goal.setText(goal)
         self.duration.setCurrentIndex(self.duration.findData(minutes))
         self.pet.run_pause()
@@ -337,8 +365,8 @@ class Dashboard(QWidget):
         self.ai = QCheckBox("کمک گرفتن از مدل محلی Ollama")
         self.ai.toggled.connect(self.pet.ai_changed)
         col.addWidget(self.ai)
-        note = label(
-            "اختیاری • نیازمند مدل qwen2.5:3b در Ollama. با فعال‌سازی، هدف و عنوان تب‌های مرورگر برای تحلیل به سرویس محلی فرستاده می‌شه. تاریخچهٔ برنامه فقط مجموع زمان‌ها، تاریخ و تعداد تذکرها رو نگه می‌داره.",
+        self.ai_note = note = label(
+            "",
             14,
         )
         note.setWordWrap(True)
@@ -368,28 +396,44 @@ class Dashboard(QWidget):
 
     def report(self):
         records = self.pet.records
+        en = self.pet.en
         week, streak = focus_summary(records, date.today())
         self.chart.data = week
-        self.summary.setText(fa(
-            f"تمرکز هفت روز: {clock(sum(week))}   •   "
-            f"روزهای متوالی تا امروز: {streak}   •   بهترین روز: {clock(max(week))}"
-        ))
+        self.summary.setText(
+            f"7 days: {clock(sum(week))} • Streak: {streak} • Best day: {clock(max(week))}"
+            if en
+            else fa(
+                f"تمرکز هفت روز: {clock(sum(week))}   •   "
+                f"روزهای متوالی تا امروز: {streak}   •   بهترین روز: {clock(max(week))}"
+            )
+        )
         self.chart.update()
         for i, row in enumerate(self.rows):
             if i >= len(records):
                 row.setText(
-                    "بعد از پایان اولین جلسه، گزارشت اینجا میاد." if i == 0 else ""
+                    (
+                        "Finish a session to see your report."
+                        if en
+                        else "بعد از پایان اولین جلسه، گزارشت اینجا میاد."
+                    )
+                    if i == 0
+                    else ""
                 )
                 continue
             r = records[-1 - i]
             row.setText(
-                fa(r["start"].replace("T", "  ")[:16])
+                fa(
+                    calendar_day(date.fromisoformat(r["day"]), self.pet.prefs["jalali"])
+                    + "  "
+                    + r["start"][11:16]
+                )
                 + "     •     "
                 + "      ".join(
-                    NAMES[k] + " " + clock(r[k]) for k in ("focus", "away", "unknown")
+                    (EN[NAMES[k]] if en else NAMES[k]) + " " + clock(r[k])
+                    for k in ("focus", "away", "unknown")
                 )
             )
-        self.advice.setText(self.pet.recommend())
+        self.advice.setText(self.pet.tr_text(self.pet.recommend()))
 
     def refresh(self):
         p = self.pet
@@ -414,11 +458,13 @@ class Dashboard(QWidget):
             s.target - s.elapsed if s else self.duration.currentData() * 60
         )
         self.dial.update()
-        self.art.setPixmap(
-            p.frames[p.mood].scaled(
-                160, 166, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        if self.art.property("frame") != int(p.mood):
+            self.art.setProperty("frame", int(p.mood))
+            self.art.setPixmap(
+                p.frames[p.mood].scaled(
+                    160, 166, Qt.KeepAspectRatio, Qt.SmoothTransformation
+                )
             )
-        )
         can_mark = bool(
             active and p.window.app and s.state != "idle" and s.last_key == p.window.key
         )
@@ -436,3 +482,27 @@ class Dashboard(QWidget):
         )
         for k, item in self.amounts.items():
             item.setText(clock(s.totals[k] if s else 0))
+        if p.en:
+            self.start.setText(
+                ("Pause" if active else "Resume") if s else "Start focus"
+            )
+            self.badge.setText(("Focusing" if active else "Paused") if s else "Ready")
+            if not s:
+                self.head.setText("What will we study?")
+            self.sub.setText(p.tr_text(p.tip))
+            self.current.setText(
+                EN[NAMES[s.state]] + " · " + (p.window.app[:24] or "—")
+                if active
+                else "Window checks paused"
+            )
+            self.why.setText(
+                "Checking relevance to your goal"
+                if active
+                else "Only active sessions inspect windows."
+            )
+        if p.break_until:
+            import time
+
+            self.dial.text = clock(p.break_until - time.monotonic())
+            self.badge.setText("Break" if p.en else "استراحت")
+            self.start.setText("End break" if p.en else "پایان استراحت")

@@ -150,7 +150,8 @@ def stats(rows, today, daily):
             longest = max(streak, longest)
     series = [days[today - timedelta(days=i)] for i in range(91)]
     week = sum(series[:7])
-    xp = focused // 60 + completed * 10
+    daily_wins = sum(v >= daily * 60 for v in days.values())
+    xp = focused // 60 + completed * 10 + daily_wins * 5
     return dict(
         today=series[0],
         week=week,
@@ -167,7 +168,7 @@ def stats(rows, today, daily):
             completed > 0,
             longest >= 7,
             focused >= 360000,
-            sum(v >= daily * 60 for v in days.values()) >= 30,
+            daily_wins >= 30,
             perfect > 0,
         ],
     )

@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-from .suspicion import BROWSERS, suspect
 from .progress import classify
+from .suspicion import BROWSERS, suspect
 
 
 def clean(text):
@@ -83,6 +83,10 @@ class Sprint:
         if window.key in self.answers:
             return self.answers[window.key], "پیشنهاد مدل محلی"
         site = suspect(app, title)
+        if site == "YouTube" and words.intersection(
+            {"آموزش", "درس", "آموزشی", "lecture", "tutorial", "course", "lesson"}
+        ):
+            return "unknown", "ویدیوی آموزشی؛ ارتباط با هدف را تأیید کن"
         if site:
             return "away", site + " شاید حواست رو پرت کنه"
         return "unknown", "هنوز مطمئن نیستم"

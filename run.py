@@ -14,6 +14,8 @@ if __name__ == "__main__":
 
         launch()
     except Exception:
+        if "--smoke-test" in sys.argv:
+            sys.exit(1)
         if sys.platform != "win32":
             raise
         import ctypes
