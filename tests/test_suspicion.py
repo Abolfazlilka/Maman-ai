@@ -1,6 +1,6 @@
 import unittest
 
-from suspicion import suspect
+from maman.core.suspicion import suspect
 
 
 class SuspicionTests(unittest.TestCase):

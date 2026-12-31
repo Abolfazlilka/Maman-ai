@@ -5,8 +5,8 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
-from coach import Window
-from maman import Companion, Mood
+from maman.core.coach import Window
+from maman.app import Companion, Mood
 
 
 class InterfaceTests(unittest.TestCase):
@@ -32,6 +32,12 @@ class InterfaceTests(unittest.TestCase):
             pet.panel.start.click()
             self.assertTrue(pet.paused)
             self.assertEqual(pet.mood, Mood.BREAK)
+            pet.panel.start.click()
+            pet.tick()
+            previous = pet.session.totals["away"]
+            pet.session.correct(pet.window, "focus")
+            self.assertGreater(previous, 0)
+            self.assertEqual(pet.session.totals["away"], previous)
             pet.panel.stop.click()
             self.assertTrue(pet.file.is_file())
             self.assertNotIn("YouTube", pet.file.read_text())

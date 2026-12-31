@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from coach import Sprint, Window, ask_local
+from maman.core.coach import Sprint, Window, ask_local
 
 
 class Sessions(unittest.TestCase):
@@ -40,7 +40,7 @@ class Sessions(unittest.TestCase):
         self.assertEqual(self.s.elapsed, 300)
         self.assertEqual(self.s.totals["focus"], 0)
 
-    @patch("coach.build_opener")
+    @patch("maman.core.coach.build_opener")
     def test_local_model(self, opener):
         self.assertIsNone(ask_local("goal", self.chat))
         opener.assert_not_called()
@@ -54,7 +54,7 @@ class Sessions(unittest.TestCase):
 
 class TypographyTests(unittest.TestCase):
     def test_priority(self):
-        from typography import preferred
+        from maman.ui.typography import preferred
 
         self.assertEqual(
             preferred(["Peyda", "Kalameh FaNum", "Vazirmatn"]), "Kalameh FaNum"

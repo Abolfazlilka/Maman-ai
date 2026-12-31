@@ -10,7 +10,7 @@ if __name__ == "__main__":
         if plugins.is_dir():
             os.environ["QT_PLUGIN_PATH"] = str(plugins)
             os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = str(plugins / "platforms")
-        from maman import launch
+        from maman.app import launch
 
         launch()
     except Exception:
@@ -21,3 +21,4 @@ if __name__ == "__main__":
         ctypes.windll.user32.MessageBoxW(
             None, traceback.format_exc()[-1400:], "Maman AI", 16
         )
+        sys.exit(1)

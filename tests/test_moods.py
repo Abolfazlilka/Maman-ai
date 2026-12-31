@@ -1,6 +1,6 @@
 import unittest
 
-from moods import Mood, Reactions
+from maman.core.moods import Mood, Reactions
 
 
 class MoodTests(unittest.TestCase):

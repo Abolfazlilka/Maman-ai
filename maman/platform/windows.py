@@ -3,8 +3,8 @@ import os
 from ctypes import wintypes as win
 from pathlib import PureWindowsPath
 
-from coach import Window
-from suspicion import BROWSERS
+from maman.core.coach import Window
+from maman.core.suspicion import BROWSERS
 
 user = ct.windll.user32
 kernel = ct.windll.kernel32
