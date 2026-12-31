@@ -1,0 +1,43 @@
+name: Windows beta
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+      - run: ./packaging/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MamanAI-Windows-x64
+          path: |
+            dist/*.exe
+            dist/*.zip
+          if-no-files-found: error
+  draft:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MamanAI-Windows-x64
+      - run: gh release create "$GITHUB_REF_NAME" *.exe *.zip --draft --prerelease --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

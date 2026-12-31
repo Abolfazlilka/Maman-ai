@@ -5,8 +5,9 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
-from maman.core.coach import Window
+
 from maman.app import Companion, Mood
+from maman.core.coach import Window
 
 
 class InterfaceTests(unittest.TestCase):

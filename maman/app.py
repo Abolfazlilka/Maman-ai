@@ -5,7 +5,15 @@ import time
 from pathlib import Path
 from queue import SimpleQueue
 
-from PySide6.QtCore import QLockFile, QPoint, QStandardPaths, Qt, QTimer
+from PySide6.QtCore import (
+    QLockFile,
+    QPoint,
+    QPropertyAnimation,
+    QStandardPaths,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QBitmap, QFontDatabase, QIcon, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QApplication,
@@ -22,9 +30,11 @@ from PySide6.QtWidgets import (
 
 from maman.core.coach import Sprint, Window, ask_local
 from maman.core.history import load_records
-from maman.ui.dashboard import STYLE, Dashboard
 from maman.core.moods import Mood, Reactions
 from maman.core.suspicion import BROWSERS
+from maman.ui.dashboard import Dashboard
+from maman.ui.poses import blink, sulk
+from maman.ui.preferences import Preferences
 from maman.ui.typography import installed, preferred
 
 NAMES = ["چای", "بافتنی", "مشکوک", "دست‌به‌کمر", "دمپایی", "استراحت", "آفرین", "خواب‌آلود"]
@@ -141,6 +151,17 @@ class Palette(QWidget):
             if pet.paused or not pet.session
             else "برنامهٔ فعال  ·  " + (pet.program or "نامشخص")[:34]
         )
+        if pet.en:
+            self.rest.setText(
+                ("Resume" if pet.paused else "Break")
+                if pet.session
+                else "Start session"
+            )
+            self.status.setText(
+                "Checks paused"
+                if pet.paused or not pet.session
+                else "Active • " + pet.program[:34]
+            )
         for i, tile in enumerate(self.tiles):
             tile.setProperty("active", i == pet.mood)
             tile.style().unpolish(tile)
@@ -177,6 +198,15 @@ class Maman(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.frames = sprites()
+        self.closed = {
+            m: blink(self.frames[m], m == Mood.KNIT) for m in (Mood.KNIT, Mood.TEA)
+        }
+        self.back = sulk(self.frames[Mood.STERN])
+        self.turned = False
+        self.blinking = False
+        self.next_blink = 0
+        self.blink_timer = QTimer(self, singleShot=True)
+        self.blink_timer.timeout.connect(self.open_eyes)
         self.read_window = read_window
         self.program = self.reason = ""
         self.started = time.monotonic()
@@ -218,17 +248,41 @@ class Maman(QWidget):
         self.setCursor(Qt.OpenHandCursor)
 
     def render_pose(self):
-        self.image = self.frames[self.mood].scaled(
+        source = self.frames[self.mood]
+        if self.turned and self.mood == Mood.STERN:
+            source = self.back
+        elif self.blinking:
+            source = self.closed.get(self.mood, source)
+        self.image = source.scaled(
             self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation
         )
+        prefs = getattr(self, "prefs", {})
+        if prefs.get("outfit"):
+            from PySide6.QtGui import QColor
+
+            painter = QPainter(self.image)
+            painter.setCompositionMode(QPainter.CompositionMode_SourceAtop)
+            painter.fillRect(
+                0,
+                int(self.height() * 0.57),
+                self.width(),
+                self.height(),
+                QColor("#773175bc" if prefs["outfit"] == 1 else "#779637c5"),
+            )
+            painter.end()
         # Exclude transparent pixels from mouse hits so desktop icons stay usable.
         alpha = self.image.toImage().createAlphaMask(Qt.ThresholdDither)
         self.setMask(QRegion(QBitmap.fromImage(alpha)))
         self.update()
 
+    def open_eyes(self):
+        self.blinking = False
+        self.render_pose()
+
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.drawPixmap(0, 0, self.image)
+        y = getattr(self, "breath", 0)
+        painter.drawPixmap(0, y, self.width(), self.height() - y, self.image)
         painter.end()
 
     def set_size(self, size):
@@ -239,8 +293,16 @@ class Maman(QWidget):
         self.resize(size, size)
         self.move(bounded(area, self.size(), point))
         self.render_pose()
+        if hasattr(self, "prefs") and self.prefs["size"] != size:
+            self.prefs["size"] = size
+            self.persist()
 
     def say(self, line):
+        if self.prefs["quiet"]:
+            return
+        line = self.tr_text(line)
+        if self.prefs["name"].strip():
+            line = self.prefs["name"].strip() + (", " if self.en else "، ") + line
         self.line.setText(line)
         self.bubble.adjustSize()
         pos = self.pos() + QPoint(
@@ -256,7 +318,50 @@ class Maman(QWidget):
     def pose(self, mood):
         self.mood = mood
         self.render_pose()
-        self.say(LINES[mood])
+        if self.prefs["animated"]:
+            self.fade.stop()
+            self.fade.setStartValue(self.prefs["opacity"] / 200)
+            self.fade.setEndValue(self.prefs["opacity"] / 100)
+            self.fade.start()
+        if not self.prefs["exam"] or mood in (
+            Mood.LOOK,
+            Mood.STERN,
+            Mood.SLIPPER,
+            Mood.PROUD,
+        ):
+            self.say(self.dialogue(mood))
+
+    def dialogue(self, mood):
+        if mood in (Mood.LOOK, Mood.STERN, Mood.SLIPPER):
+            style = self.prefs["personality"]
+            if style != "kind":
+                pairs = {
+                    "strict": ("همین الان برگرد سر درس.", "Back to work now."),
+                    "fun": ("این تب جزو امتحانه؟", "Is this tab on the exam?"),
+                    "calm": (
+                        "این پنجره شاید به هدفت مرتبط نباشه.",
+                        "This window may be unrelated.",
+                    ),
+                    "buddy": (
+                        "رفیق، برگردیم به برنامه؟",
+                        "Hey buddy, back to the plan?",
+                    ),
+                }
+                return pairs[style][self.en]
+        return (
+            [
+                "Tea? Let's begin.",
+                "One row for me, one page for you.",
+                "Is this for class?",
+                "Still there?",
+                "Do you see the slipper?",
+                "Have some fruit.",
+                "Welcome back!",
+                "Time for a rest.",
+            ][mood]
+            if self.en
+            else LINES[mood]
+        )
 
     def preview(self, mood):
         self.palette.hide()
@@ -287,20 +392,22 @@ class Maman(QWidget):
     def mouseReleaseEvent(self, event):
         if self.drag is not None:
             if (event.globalPosition().toPoint() - self.drag).manhattanLength() < 5:
-                self.say(
-                    LINES[self.mood]
-                    if self.paused or not self.program
-                    else (self.reason or self.program) + "  ·  " + LINES[self.mood]
-                )
+                self.say(self.dialogue(self.mood))
             self.drag = None
             self.setCursor(Qt.OpenHandCursor)
 
 
-class Companion(Maman):
+class Companion(Maman, Preferences):
+    update_result = Signal(object, bool)
+    root = ROOT
+
     def __init__(self, read_window, folder):
         super().__init__(read_window)
         self.folder = folder
         folder.mkdir(parents=True, exist_ok=True)
+        self.load_preferences()
+        self.fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self.fade.setDuration(260)
         self.file = folder / "sessions.json"
         self.records = load_records(self.file)
         self.session = None
@@ -339,11 +446,12 @@ class Companion(Maman):
         )
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray.show()
+        self.initialize()
 
     def set_family(self, choice, save=True):
         self.chosen = choice
         name = choice or self.default_family
-        self.panel.setStyleSheet(STYLE.replace("Vazirmatn", name))
+        self.appearance()
         self.card.setStyleSheet(self.card_style.replace("Vazirmatn", name))
         self.line.setStyleSheet(self.line_style.replace("Vazirmatn", name))
         if save:
@@ -380,7 +488,13 @@ class Companion(Maman):
 
     def clear_history(self):
         if (
-            QMessageBox.question(self.panel, "مامان", "همهٔ گزارش‌های ذخیره‌شده پاک بشن؟")
+            QMessageBox.question(
+                self.panel,
+                "Maman",
+                "Delete all session reports?"
+                if self.en
+                else "همهٔ گزارش‌های ذخیره‌شده پاک بشن؟",
+            )
             == QMessageBox.Yes
         ):
             try:
@@ -389,17 +503,26 @@ class Companion(Maman):
                 self.say("حذف گزارش‌ها ممکن نشد.")
                 return
             self.records.clear()
+            self.prefs["outfit"] = 0
+            self.render_pose()
+            self.persist()
             self.tip = self.recommend()
             self.panel.report()
             self.panel.refresh()
 
     def shutdown(self):
+        self.persist()
         if self.session:
             self.finish(False)
         self.tray.hide()
         QApplication.quit()
 
     def run_pause(self):
+        if self.break_until:
+            self.break_until = 0
+            self.tip = self.recommend()
+            self.panel.refresh()
+            return
         if not self.session:
             goal = self.panel.goal.text().strip()
             if not goal:
@@ -407,7 +530,11 @@ class Companion(Maman):
                 self.tip = "اول بنویس قراره روی چی تمرکز کنی."
                 self.panel.refresh()
                 return
-            self.session = Sprint(goal, self.panel.duration.currentData())
+            from copy import deepcopy
+
+            self.session = Sprint(
+                goal, self.panel.duration.currentData(), deepcopy(self.prefs)
+            )
             self.started = time.monotonic()
             self.paused = False
             self.asked.clear()
@@ -440,6 +567,8 @@ class Companion(Maman):
         if not self.session:
             return
         record = self.session.report()
+        complete = self.session.elapsed >= self.session.target
+        before = self.summary()
         self.session = None
         self.generation += 1
         self.window = Window()
@@ -452,16 +581,58 @@ class Companion(Maman):
             self.records.append(record)
             del self.records[:-500]
             self.save()
+            after = self.summary()
+            if before["today"] < self.prefs["daily"] * 60 <= after["today"]:
+                self.say(
+                    "★ Daily goal reached!"
+                    if self.en
+                    else "★ آفرین! به هدف امروز رسیدی!"
+                )
+            elif before["week"] < self.prefs["daily"] * 420 <= after["week"]:
+                self.say(
+                    "★ Weekly mission complete!"
+                    if self.en
+                    else "★ مأموریت هفتگی کامل شد!"
+                )
+            elif after["level"] > before["level"]:
+                self.say(
+                    f"★ Level {after['level']}"
+                    if self.en
+                    else f"★ سطح {after['level']}"
+                )
+        if show and complete and self.prefs["pomodoro"]:
+            self.break_until = time.monotonic() + self.prefs["rest"] * 60
+            self.mood = Mood.BREAK
+            self.render_pose()
         self.tip = self.recommend()
         self.panel.refresh()
         self.panel.report()
-        if show:
-            self.panel.switch(1)
+        if show and not self.prefs["quiet"]:
+            self.panel.switch(0 if self.break_until else 1)
             self.open_panel()
 
     def mark(self, choice):
-        if self.session and not self.paused:
+        if (
+            self.session
+            and not self.paused
+            and self.window.key == self.session.last_key
+        ):
             self.session.correct(self.window, choice)
+            app = self.window.key[0]
+            if (
+                app
+                and self.prefs["remember"]
+                and app not in BROWSERS
+                and len(app) <= 260
+            ):
+                memory = self.prefs["learned"]
+                if app not in memory and len(memory) >= 500:
+                    memory.pop(next(iter(memory)))
+                memory[app] = choice
+                self.persist()
+                self.panel.refresh()
+                self.say("App remembered." if self.en else "این برنامه یادم می‌مونه.")
+                return
             self.panel.refresh()
             self.say("باشه عزیزم، یادم می‌مونه تا آخر این جلسه.")
 
@@ -472,7 +643,9 @@ class Companion(Maman):
         if self.session:
             self.session.answers.clear()
         self.panel.ai_status.setText(
-            "منتظر تب مرورگر" if enabled else "تشخیص با قواعد داخلی فعاله."
+            self.tr_text(
+                "منتظر تب مرورگر" if enabled else "تشخیص با قواعد داخلی فعاله."
+            )
         )
 
     def model(self, now):
@@ -482,7 +655,9 @@ class Companion(Maman):
             if gen == self.generation and self.session:
                 if result == "error":
                     self.panel.ai_status.setText(
-                        "مدل در دسترس نیست؛ فعلاً از قواعد داخلی استفاده می‌کنم."
+                        self.tr_text(
+                            "مدل در دسترس نیست؛ فعلاً از قواعد داخلی استفاده می‌کنم."
+                        )
                     )
                     self.retry = now + 60
                 else:
@@ -491,7 +666,9 @@ class Companion(Maman):
                         if key == self.session.last_key:
                             self.session.pending = 0
                     self.panel.ai_status.setText(
-                        "مدل محلی فعاله." if result else "تشخیص قطعی نبود."
+                        self.tr_text(
+                            "مدل محلی فعاله." if result else "تشخیص قطعی نبود."
+                        )
                     )
         w = self.window
         if (
@@ -507,7 +684,7 @@ class Companion(Maman):
             return
         self.attempted.add(w.key)
         self.busy = True
-        self.panel.ai_status.setText("در حال بررسی تب…")
+        self.panel.ai_status.setText(self.tr_text("در حال بررسی تب…"))
         gen, goal = self.generation, self.session.goal
 
         def worker():
@@ -522,13 +699,30 @@ class Companion(Maman):
     def tick(self):
         now = time.monotonic()
         s = self.session
+        if self.prefs["animated"] and self.isVisible():
+            self.breath = (0, 1, 2, 1)[int(now) % 4]
+            if now >= self.next_blink and self.mood in self.closed:
+                self.next_blink = now + 6
+                self.blinking = True
+                self.render_pose()
+                self.blink_timer.start(135)
+            self.update()
+        if self.break_until and now >= self.break_until:
+            self.break_until = 0
+            self.panel.refresh()
+            self.say("Break over. Ready?" if self.en else "استراحت تموم شد، آماده‌ای؟")
         if self.drag is not None or self.palette.isVisible():
             if s:
                 s.last = None
             return
         if not s or self.paused:
             if now >= self.preview_until:
-                mood = Mood.BREAK if self.paused else Mood.KNIT
+                mood = Mood.BREAK if self.paused or self.break_until else Mood.KNIT
+                if sys.platform == "win32" and not self.break_until:
+                    from maman.platform.windows import idle_seconds
+
+                    if idle_seconds() >= 180:
+                        mood = Mood.SLEEP
                 if (
                     self.mood != mood
                     and now - self.started > 6
@@ -536,7 +730,8 @@ class Companion(Maman):
                 ):
                     self.mood = mood
                     self.render_pose()
-            self.panel.refresh()
+            if self.panel.isVisible() and self.break_until:
+                self.panel.refresh()
             return
         w = self.read_window()
         if w is None:
@@ -545,7 +740,17 @@ class Companion(Maman):
             return
         self.window = w
         self.program = w.app
+        previous = s.elapsed
         s.update(w, now)
+        for key, interval, fa, en in [
+            ("eyes", 1200, "۲۰ ثانیه به دور نگاه کن.", "Look far away for 20 seconds."),
+            ("water", 2700, "یه لیوان آب بخور.", "Drink some water."),
+        ]:
+            if self.prefs[key] and not self.prefs["exam"]:
+                self.reminders[key] += s.elapsed - previous
+                if self.reminders[key] >= interval:
+                    self.reminders[key] %= interval
+                    self.say(en if self.en else fa)
         if s.elapsed >= s.target:
             self.finish()
             return
@@ -557,6 +762,12 @@ class Companion(Maman):
         )
         if s.state == "idle":
             mood = Mood.SLEEP
+        if self.prefs["exam"] and s.state == "away":
+            mood = Mood.STERN
+        turn = mood == Mood.STERN and self.reactions.streak >= 45
+        if turn != self.turned:
+            self.turned = turn
+            self.render_pose()
         if now >= self.preview_until and mood != self.mood:
             if mood in (Mood.LOOK, Mood.STERN, Mood.SLIPPER):
                 s.alerts += 1
@@ -568,7 +779,13 @@ class Companion(Maman):
                 if mood == Mood.LOOK:
                     self.last_look = now
                 self.pose(mood)
-        if s.unsure >= 15 and w.app and w.key not in self.asked and len(self.asked) < 3:
+        if (
+            not self.prefs["exam"]
+            and s.unsure >= 15
+            and w.app
+            and w.key not in self.asked
+            and len(self.asked) < 3
+        ):
             self.asked.add(w.key)
             self.say("اینم برای درسه؟ از داشبورد بهم بگو.")
         self.tip = {
@@ -587,7 +804,26 @@ def launch():
     app.setApplicationName("MamanAI")
     app.setQuitOnLastWindowClosed(False)
     QFontDatabase.addApplicationFont(str(ROOT / "assets" / "Vazirmatn.ttf"))
-    folder = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
+    if "--smoke-test" in sys.argv:
+        from tempfile import TemporaryDirectory
+        from maman.ui.studio import Studio
+
+        with TemporaryDirectory() as tmp:
+            pet = Companion(lambda: Window(), Path(tmp))
+            pet.timer.stop()
+            pet.tray.hide()
+            pet.panel.grab()
+            dialog = Studio(pet)
+            dialog.grab()
+            dialog.close()
+            pet.panel.close()
+        return
+    exe = Path(sys.executable).parent
+    folder = (
+        exe / "data"
+        if getattr(sys, "frozen", False) and (exe / "portable.flag").exists()
+        else Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))
+    )
     folder.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(folder / "session.lock"))
     if not lock.tryLock(0):
@@ -597,9 +833,37 @@ def launch():
             "مامان در حال اجراست. روی شخصیت راست‌کلیک کن و داشبورد رو بزن.",
         )
         return
+    import logging
+    from logging.handlers import RotatingFileHandler
+
+    logger = logging.getLogger("maman")
+    try:
+        logger.addHandler(
+            RotatingFileHandler(folder / "errors.log", maxBytes=65536, backupCount=1)
+        )
+    except OSError:
+        logger.addHandler(logging.NullHandler())
+
+    def report_error(kind, error, tb):
+        logger.error("%s line %d", kind.__name__, tb.tb_lineno if tb else 0)
+        sys.__excepthook__(kind, error, tb)
+
+    sys.excepthook = report_error
     pet = Companion(foreground, folder)
     pet.show()
     pet.open_panel()
+    if pet.first_run:
+        welcome = QMessageBox(pet.panel)
+        welcome.setWindowTitle("Maman AI")
+        welcome.setText(
+            "خوش اومدی! هدف و مدت رو انتخاب کن. فقط حین جلسه برنامهٔ فعال بررسی می‌شه. برای تنظیمات و کارها، برنامه‌ریز رو باز کن.\n\nWelcome! Choose a goal and duration. Active windows are checked only in a session. Open Planner for tasks and preferences."
+        )
+        welcome.addButton("فارسی", QMessageBox.AcceptRole)
+        english = welcome.addButton("English", QMessageBox.AcceptRole)
+        welcome.exec()
+        pet.prefs["language"] = "en" if welcome.clickedButton() == english else "fa"
+        pet.apply_settings()
+        pet.persist()
     app.exec()
 
 

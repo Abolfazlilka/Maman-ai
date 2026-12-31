@@ -28,6 +28,10 @@ class Sessions(unittest.TestCase):
         self.assertEqual(Sprint("درس", 10).assess(self.chat)[0], "away")
         self.assertNotIn("Telegram", str(self.s.report()))
 
+    def test_unrelated_tutorial_needs_confirmation(self):
+        window = Window("chrome.exe", "Chemistry tutorial - YouTube")
+        self.assertEqual(self.s.assess(window)[0], "unknown")
+
     def test_idle_and_resume(self):
         self.s.update(self.video, 1)
         self.s.update(Window("firefox.exe", "x", 200), 2)

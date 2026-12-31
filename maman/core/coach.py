@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from .progress import classify
 from .suspicion import BROWSERS, suspect
 
 
@@ -32,7 +33,9 @@ class Window:
 
 
 class Sprint:
-    def __init__(self, goal, minutes):
+    def __init__(self, goal, minutes, prefs=None):
+        self.prefs = prefs
+        self.apps = Counter()
         self.goal = goal.strip()
         self.target = minutes * 60
         self.totals = Counter()
@@ -69,6 +72,10 @@ class Sprint:
             return "unknown", "پنجره قابل شناسایی نیست"
         if window.key in self.rules:
             return self.rules[window.key], "انتخاب خودت برای این پنجره"
+        if self.prefs:
+            choice = classify(app, title, self.prefs)
+            if choice:
+                return choice, "قانون شخصی"
         words = set(re.findall(r"[\w+#]+", title))
         matches = sorted(w for w in self.keywords & words if len(w) >= 3)
         if matches:
@@ -76,6 +83,10 @@ class Sprint:
         if window.key in self.answers:
             return self.answers[window.key], "پیشنهاد مدل محلی"
         site = suspect(app, title)
+        if site == "YouTube" and words.intersection(
+            {"آموزش", "درس", "آموزشی", "lecture", "tutorial", "course", "lesson"}
+        ):
+            return "unknown", "ویدیوی آموزشی؛ ارتباط با هدف را تأیید کن"
         if site:
             return "away", site + " شاید حواست رو پرت کنه"
         return "unknown", "هنوز مطمئن نیستم"
@@ -103,6 +114,8 @@ class Sprint:
         self.pending += delta
         self.unsure = self.unsure + delta if self.state == "unknown" else 0
         if self.state == "away":
+            if self.prefs and self.prefs["analytics"]:
+                self.apps[window.key[0]] += delta
             self.alert_time += delta
         else:
             self.alert_time = 0
@@ -113,6 +126,10 @@ class Sprint:
         self.rules[window.key] = choice
         # Reassign only the current uninterrupted visit.
         amount = min(self.pending, self.totals[self.state])
+        if self.prefs and self.prefs["analytics"]:
+            self.apps[window.key[0]] += amount * (
+                (choice == "away") - (self.state == "away")
+            )
         self.totals[self.state] -= amount
         self.totals[choice] += amount
         self.state, self.explanation = self.assess(window)
@@ -125,6 +142,17 @@ class Sprint:
             day=datetime.now().date().isoformat(),
             target=self.target,
             alerts=self.alerts,
+            **(
+                {
+                    "apps": {
+                        k: round(v)
+                        for k, v in self.apps.most_common(50)
+                        if round(v) > 0
+                    }
+                }
+                if self.prefs and self.prefs["analytics"]
+                else {}
+            ),
             **{k: round(self.totals[k]) for k in ("focus", "away", "unknown")},
         )
 
