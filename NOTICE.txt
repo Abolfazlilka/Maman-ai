@@ -1,13 +1,14 @@
 Maman AI • Windows x64
 Code: MIT (LICENSE). Desktop mascot artwork included with this app.
-Python 3.13.12: PSF license in LICENSE.txt, https://www.python.org/downloads/release/python-31312/
+Python: PSF license in Python-LICENSE.txt, https://www.python.org/downloads/source/
 Vazirmatn: SIL OFL in assets/OFL.txt. No proprietary system fonts are bundled.
-The Windows package dynamically links the unmodified Qt 6.10.3, PySide6 Essentials
-6.10.3 and Shiboken6 6.10.3 libraries under LGPL v3 (LGPL-3 and GPL-3).
+The Windows package dynamically links the unmodified Qt, PySide6 Essentials
+and Shiboken6 libraries under LGPL v3 (LGPL-3.0-only and GPL-3.0-only).
+See versions.txt for the build versions.
 Qt copyright The Qt Company Ltd and other contributors. You may replace the
 libraries with compatible modified versions and debug such modifications.
 Corresponding sources available without charge:
-https://download.qt.io/archive/qt/6.10/6.10.3/submodules/qtbase-everywhere-src-6.10.3.zip
-https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.10.3-src/
-https://code.qt.io/cgit/pyside/pyside-setup.git/tag/?h=v6.10.3
+https://download.qt.io/archive/qt/
+https://download.qt.io/official_releases/QtForPython/pyside6/
+https://code.qt.io/cgit/pyside/pyside-setup.git/
 Microsoft Visual C++ redistributable runtime files are included as supplied in the official wheels.
