@@ -11,9 +11,22 @@ def valid_record(row):
         datetime.fromisoformat(row["start"])
     except (KeyError, TypeError, ValueError):
         return False
-    return all(
-        type(row.get(key)) is int and 0 <= row[key] <= 86400
-        for key in ("focus", "away", "unknown")
+    apps = row.get("apps", {})
+    return (
+        isinstance(apps, dict)
+        and len(apps) <= 50
+        and all(
+            isinstance(k, str) and len(k) <= 260 and type(v) is int and 0 <= v <= 86400
+            for k, v in apps.items()
+        )
+        and all(
+            type(row.get(k, 0)) is int and 0 <= row.get(k, 0) <= 86400
+            for k in ("alerts", "target")
+        )
+        and all(
+            type(row.get(key)) is int and 0 <= row[key] <= 86400
+            for key in ("focus", "away", "unknown")
+        )
     )
 
 
